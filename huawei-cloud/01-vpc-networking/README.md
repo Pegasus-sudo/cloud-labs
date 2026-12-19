@@ -49,7 +49,7 @@ The steps above describe the exercise scope. The evidence summary below distingu
 
 ## 4. Architecture and connectivity overview
 
-The supplied console captures show a VPC peering route, ECS-to-ECS SSH access, a Public NAT Gateway, and subnet entries. The following is a logical summary of those visible components, not a complete exported topology of every resource created during the exercise.
+The supplied console captures show VPC/subnet creation, subnet inventory, a security-group inventory, an inbound Network ACL rule, ECS-to-ECS SSH access, and custom routes using a VPC peering connection. The following is a logical summary of visible components, not a complete exported topology of every resource created during the exercise.
 
 ```mermaid
 flowchart TB
@@ -77,9 +77,9 @@ The subnet console capture shows two subnet rows associated with **vpc-01**. The
 
 ### 5.2 Security groups and Network ACLs
 
-The official exercise includes creating and managing security groups, testing their rules with two ECS instances, and creating and managing Network ACLs.
+The security-group inventory shows **sg-test** with 9 associated rules in the count column; the inventory does not expose the full rule set. A separate rule-management capture shows a successful deletion notification and one visible enabled IPv4 TCP 22 allow rule. Its source value is truncated, and the capture does not establish the final complete rule set or prove that SSH was restricted to a trusted source.
 
-The supplied VPC collage does not show the actual security-group or Network ACL rule tables. Therefore, this README records these as exercise topics but does not invent rule directions, protocols, ports, source ranges, or test outcomes.
+The Network ACL capture shows the **Inbound Rules** tab for **fw-test**, with an enabled IPv4 **Deny ICMP** rule using `0.0.0.0/0` as both source and destination and **All** for the displayed source/destination port-range fields. The screenshot does not show outbound rules or subnet associations, so it is not enough to describe the complete ACL policy or its effective behavior.
 
 ### 5.3 ECS connectivity test
 
@@ -95,9 +95,12 @@ The screenshot does not identify the destination ECS name or show the complete s
 
 ### 5.4 VPC peering and route tables
 
-The route-table capture shows two custom route entries whose next hop is the VPC peering connection **peering-test**.
+The route-table capture for **rtb-vpc-02** shows two custom routes using **peering-test** as the next hop:
 
-The destination CIDR values are cropped, so they are not reproduced here. The capture supports documenting the presence of custom routes using the peering connection as the next hop; it does not independently show a complete end-to-end connectivity test between both VPCs.
+- `192.168.0.0/16`
+- `192.168.0.0/24`
+
+The screenshot confirms that these route entries reference the peering connection. It does not independently show a complete end-to-end connectivity test between both VPCs. The two displayed destination ranges overlap; the route table should be reviewed in the context of the intended VPC CIDRs and route-selection behavior.
 
 ### 5.5 Public NAT Gateway
 
@@ -113,22 +116,26 @@ The public IP field is partially visible in the collage and is intentionally omi
 
 | Screenshot | Evidence captured |
 |---|---|
-| [SSH session to private ECS](Screenshots/01-ssh-private-ecs.jpeg) | SSH from `ecs-vpcbasic-01` to `192.168.0.112` reaches the remote login banner |
-| [Private-address ping test](Screenshots/02-private-ip-ping.jpeg) | Six replies from `192.168.1.5`; 0% packet loss in the displayed test |
-| [VPC subnet inventory](Screenshots/03-vpc-subnets.jpeg) | Two subnet rows associated with `vpc-01`; CIDRs are truncated |
-| [Security-group rule cleanup](Screenshots/04-security-group-rule-cleanup.jpeg) | Security-group rule page with a successful deletion notification; not evidence of the final complete rule set |
+| [VPC and subnet creation](Screenshots/01-vpc-subnet-creation.jpg) | Console reports successful creation of `vpc-01` and `subnet-01` |
+| [Subnet inventory](Screenshots/02-subnet-inventory.jpg) | Two subnet rows, `subnet-01` and `subnet-02`, associated with `vpc-01`; CIDRs are truncated |
+| [Security-group inventory](Screenshots/03-security-group-inventory.jpg) | `sg-test` appears in the inventory with a displayed rule count of 9; individual rules are not shown |
+| [Security-group rule cleanup](Screenshots/04-security-group-rule-cleanup.jpg) | Successful deletion notification and one visible TCP 22 allow rule; source is truncated and final rule set is not established |
+| [Network ACL inbound rule](Screenshots/05-network-acl-inbound-rule.jpg) | `fw-test` inbound tab shows an enabled IPv4 Deny ICMP rule with all-source/all-destination ranges |
+| [SSH session to private ECS](Screenshots/06-ssh-private-ecs-session.jpg) | SSH from `ecs-vpcbasic-01` to `192.168.0.112` reaches the remote login banner |
+| [Private-address ping test](Screenshots/07-private-ip-ping-test.jpg) | Six replies from `192.168.1.5`; 0% packet loss in the displayed test |
+| [VPC peering route table](Screenshots/08-vpc-peering-route-table.jpg) | `rtb-vpc-02` shows two custom routes using `peering-test` as next hop |
 
 ## 6. Verification summary
 
 | Area | Evidence visible | What can be stated |
 |---|---|---|
-| VPC and subnets | Two subnet rows associated with vpc-01 | Subnet entries are present; exact CIDRs are cropped |
+| VPC and subnets | Creation dialog reports VPC and subnet creation complete; inventory shows two subnet rows | `vpc-01`, `subnet-01`, and `subnet-02` are visible; exact CIDRs are cropped |
 | ECS connectivity | SSH session to 192.168.0.112 reaches the remote login banner | SSH login succeeded |
 | ICMP connectivity | Six ping replies from 192.168.1.5; 0% packet loss | ICMP connectivity to that address succeeded from the shown ECS session |
-| VPC peering | Two custom route entries use peering-test as next hop | Peering connection is referenced by custom routes |
+| VPC peering | `rtb-vpc-02` shows routes `192.168.0.0/16` and `192.168.0.0/24` using `peering-test` as next hop | Custom routes reference the peering connection; end-to-end peering is not independently established |
 | Public NAT Gateway | nat-test shows Normal; CIDR 192.168.0.0/24 | Gateway is present and displayed as Normal |
-| Security groups | Covered in official exercise instructions | Specific rules and test results are not visible in supplied collage |
-| Network ACLs | Covered in official exercise instructions | Specific ACL rules and test results are not visible in supplied collage |
+| Security groups | `sg-test` inventory shows 9 rules; rule page shows a deletion notice and one TCP 22 allow rule with truncated source | Inventory and partial rule evidence are visible; final complete rule set and effective restrictions are not established |
+| Network ACLs | `fw-test` inbound tab shows enabled IPv4 Deny ICMP from/to `0.0.0.0/0` | One inbound rule is visible; outbound rules, subnet associations, and effective behavior are not shown |
 | Internet egress | NAT Gateway configuration is visible | Successful internet access test is not shown |
 
 ## 7. Security and operational considerations
@@ -152,14 +159,14 @@ These are security and operational recommendations, not claims that every contro
 
 ## 9. Evidence and possible improvements
 
-The original screenshots are now stored individually in `Screenshots/` and linked below. The files still require a publication-safety review because some captures expose console usernames, public IP information, or account context.
+The selected screenshots are stored individually in `Screenshots/` and linked above. Some captures expose sandbox account context, resource identifiers, or network addresses. Review these details before using the screenshots in a public portfolio; no credentials or passwords should be published.
 
 To make this lab record more complete, add sanitized original screenshots showing:
 
 - VPC and subnet details, including full CIDR blocks.
-- Security-group inbound and outbound rules.
-- Network ACL rules and the two-ECS rule-effect tests.
-- Both sides of the VPC peering connection and their route tables.
+- Complete security-group inbound and outbound rules with source ranges visible.
+- Network ACL outbound rules, subnet associations, and the two-ECS rule-effect tests.
+- Both sides of the VPC peering connection and confirmation that the displayed route destinations match the intended VPC CIDRs.
 - NAT Gateway SNAT configuration and a successful outbound connectivity test.
 
 Do not publish passwords, private keys, account identifiers, or sensitive public IP information.
