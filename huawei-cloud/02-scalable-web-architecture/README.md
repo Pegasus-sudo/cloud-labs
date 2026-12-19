@@ -129,7 +129,7 @@ The retained ELB screenshots show configuration exploration rather than a verifi
 - Listener configuration shown: TCP on frontend port 80, with client IP transfer enabled.
 - Backend routing policy shown: `server_group-mp`, TCP backend protocol, weighted round robin.
 - Health check shown as enabled, using TCP on the default backend-server port with a 5-second interval.
-- The listener confirmation screen explicitly warned that the backend server group could not be used until a backend server was added.
+- The captured listener workflow showed an empty backend-server section, so backend registration was not demonstrated.
 
 The configuration screen also showed access control as **All IP addresses**. That is broad exposure and should be narrowed where the service requirements allow.
 
@@ -189,7 +189,7 @@ All retained evidence is stored in [Screenshots/](Screenshots/).
 | [03 — RDS instance in DAS](Screenshots/03-rds-instance-das-overview.png) | RDS instance `rds-mp` and MySQL 8.0.43 visible in DAS | Does not show WordPress database tables. |
 | [04 — WordPress admin dashboard](Screenshots/04-wordpress-admin-dashboard.png) | WordPress admin dashboard accessible | Does not independently verify the database endpoint or ELB path. |
 | [05 — ELB provisioning configuration](Screenshots/05-elb-provisioning-configuration.png) | ELB purchase summary for `elb-mp`, private IPv4 network and VPC/subnet selection | Configuration review screen; not proof that provisioning completed. |
-| [06 — ELB listener and health-check draft](Screenshots/06-elb-listener-backend-health-check-draft.png) | TCP:80 listener, TCP backend routing, weighted round robin and health-check settings | Screen warns that no backend server has been added. |
+| [06 — ELB listener and health-check draft](Screenshots/06-elb-listener-backend-health-check-draft.png) | TCP:80 listener, TCP backend routing, weighted round robin and health-check settings | Backend-server section is empty in the captured setup view; no working backend pool is demonstrated. |
 | [07 — Auto Scaling group capacity](Screenshots/07-auto-scaling-group-capacity.png) | Group `as-group-mp` with min 1, expected 2 and max 3 | Creation/configuration view, not a scaling event log. |
 | [08 — Auto Scaling policy rules](Screenshots/08-auto-scaling-policy-rules.png) | Enabled CPU scale-out and scale-in alarm policies | Does not show alarm execution history. |
 | [09 — Auto Scaling instance health](Screenshots/09-auto-scaling-instance-health.png) | Two automatically added group instances reporting Healthy | Does not establish that a specific alarm caused the additions. |
