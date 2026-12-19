@@ -1,308 +1,224 @@
-# Huawei Cloud Scalable Web Architecture: Apache, WordPress and Auto Scaling
+# Huawei Cloud Scalable Web Architecture
 
-> A guided Huawei Cloud exercise covering an ECS-based web-server environment, Apache/PHP package setup, WordPress access, RDS visibility and an alarm-based Auto Scaling policy.
+> Guided Huawei Cloud training exercise covering an ECS-hosted Apache/WordPress web tier, managed MySQL visibility, ELB configuration, and Auto Scaling.
 
 **Platform:** Huawei Cloud  
-**Exercise type:** Guided cloud training lab  
-**Region visible in console evidence:** AP-Singapore  
-**Evidence scope:** Nine screenshots committed in `Screenshots/`  
-**Documentation standard:** Verified observations are separated from design recommendations and unverified components.
+**Region shown in console evidence:** AP-Singapore  
+**Environment:** Training sandbox  
+**Evidence:** Curated screenshots in `Screenshots/`
 
----
+This README distinguishes what the screenshots demonstrate from configuration drafts and items that remain unverified. It does not present the exercise as a production deployment.
 
-## 1. Objective and scope
+## 1. Objectives
 
-The objective of this exercise was to explore the building blocks of a scalable web-hosting environment on Huawei Cloud: compute, web services, application access, database services and automated capacity management.
+- Build familiarity with VPC/subnet networking and ECS connectivity.
+- Install and start the Apache/PHP web stack on a Linux ECS.
+- Deploy WordPress and verify browser access.
+- Inspect a managed MySQL RDS instance through Data Admin Service (DAS).
+- Configure and inspect an Auto Scaling group and its alarm-based policies.
+- Explore ELB provisioning, listener, backend-routing and health-check settings.
 
-The available evidence demonstrates an ECS web-server environment, installation of the Apache/PHP-related packages, Apache service startup, browser access to WordPress, an RDS instance visible through Data Admin Service (DAS), and an alarm-based Auto Scaling policy.
+## 2. Architecture and observed components
 
-**Important scope note:** The screenshots do not establish a complete end-to-end deployment behind Elastic Load Balance (ELB), nor do they prove that WordPress successfully connected to the RDS instance or that Auto Scaling actually added healthy instances. Those items are identified as verification gaps rather than reported as completed outcomes.
-
-## 2. Architecture components
-
-| Component | Role in a web architecture | What the evidence establishes |
+| Component | Purpose | Evidence status |
 |---|---|---|
-| Elastic Cloud Server (ECS) | Compute host for the web/application tier | An ECS named `ecs-mp` and its network interface are visible. |
-| Virtual Private Cloud (VPC) networking | Provides private addressing and network isolation | The ECS network view shows private address `192.168.0.155`; the full subnet and route configuration is not shown. |
-| Security Group | Stateful virtual firewall controlling instance traffic | A security-group inventory is visible, but the individual ingress/egress rules are not captured. |
-| Apache HTTP Server | Accepts HTTP requests and serves web content | The `httpd` service is shown as running and an Apache test page was accessible. |
-| PHP / PHP-FPM | Provides the PHP runtime and FastCGI process manager used by PHP applications | Package installation output includes PHP and PHP-FPM packages; application-level PHP processing is not independently tested in the screenshots. |
-| WordPress | Web application/CMS hosted on the web tier | A WordPress setup page and admin dashboard are visible. |
-| Relational Database Service (RDS) | Managed relational database tier | DAS shows an RDS instance named `rds-mp`, using MySQL 8.0.43. A successful WordPress-to-RDS connection is not proven. |
-| Auto Scaling (AS) | Adjusts ECS capacity in response to configured conditions | An alarm-based policy is visible; an actual scaling activity is not shown. |
-| Elastic Load Balance (ELB) | Distributes client traffic across healthy backend servers | ELB is part of the broader lab context, but no listener, backend server group or health-check configuration is present in the committed screenshots. |
+| VPC / subnet | Isolated network and private addressing | VPC/subnet names and subnet CIDR are visible. |
+| ECS | Compute host for the web tier | ECS `ecs-mp` was used for the web server. |
+| Security Group | Controls instance ingress and egress | A security group was associated with ECS; the retained screenshots do not establish its final rule sources. |
+| Apache HTTP Server | Handles HTTP requests | Apache test page was reachable from a browser. |
+| PHP-FPM | Runs PHP worker processes | Service status showed PHP-FPM active (running). |
+| WordPress | Web application/CMS | WordPress admin dashboard was accessible. |
+| RDS for MySQL | Managed relational database | DAS showed RDS instance `rds-mp`, MySQL 8.0.43. WordPress-to-RDS integration is not independently proven by the retained evidence. |
+| ELB | Distributes requests to backend servers | ELB purchase/listener/backend-routing settings were explored. The captured listener workflow warned that no backend server had been added; working traffic distribution is not demonstrated. |
+| Auto Scaling | Adjusts ECS capacity based on monitoring policies | Group capacity, alarm policies and two healthy instances are visible. A policy-triggered scale-out event is not proven. |
 
-### 2.1 Intended request flow
+### Intended request path
 
-A typical highly available design for this workload would use the following flow:
+The intended multi-tier pattern is:
 
-1. A client resolves the application hostname and sends an HTTPS request.
-2. ELB receives the request on its listener and forwards traffic to healthy ECS web instances in the backend server group.
-3. Apache accepts the request on the web instance and passes PHP requests to the PHP runtime/PHP-FPM.
-4. WordPress reads or writes application data through a private connection to the managed MySQL database.
-5. Auto Scaling adjusts the number of ECS instances according to a monitored metric and the group's capacity limits.
+1. A client sends an HTTP/HTTPS request to an ELB listener.
+2. ELB forwards traffic to healthy ECS instances in a backend server group.
+3. Apache serves the web application and PHP-FPM processes PHP requests.
+4. WordPress connects to the managed MySQL RDS instance over private networking.
+5. Auto Scaling changes the ECS group capacity in response to configured monitoring policies.
 
-This is the **target logical design**, not a claim that every connection in this flow was validated in the supplied evidence.
+This is the intended design. The evidence below identifies which parts were actually observed and which still need validation.
 
 ```mermaid
-flowchart TB
-    Client["Client / Browser"]
-    DNS["DNS name"]
-    ELB["ELB listener and health checks"]
-    subgraph VPC["VPC - application network"]
-        subgraph App["Web / application tier"]
-            ECS1["ECS web instance"]
-            Apache1["Apache + PHP-FPM"]
-            WP["WordPress"]
-            ECS2["Additional ECS instances"]
-        end
-        DB["Private RDS MySQL instance"]
-    end
-    AS["Auto Scaling policy"]
-    Client --> DNS --> ELB
-    ELB --> ECS1
-    ELB -. "Additional healthy backends" .-> ECS2
-    ECS1 --> Apache1 --> WP
-    ECS2 --> Apache1
-    WP -->|"Private MySQL connection"| DB
-    AS -. "Adjusts ECS capacity" .-> ECS1
-    AS -.-> ECS2
+flowchart LR
+    Client["Client"] --> ELB["ELB listener"]
+    ELB --> ECS["ECS web tier"]
+    ECS --> Apache["Apache + PHP-FPM"]
+    Apache --> WP["WordPress"]
+    WP --> RDS["RDS for MySQL"]
+    AS["Auto Scaling policies"] -. "Adjusts ECS capacity" .-> ECS
 ```
 
-## 3. ECS and network observations
+## 3. VPC, subnet and ECS
 
-The ECS network-topology screenshot identifies the instance as `ecs-mp` and shows:
+The subnet console screenshot identifies:
 
-- Private network interface address: `192.168.0.155`
-- An associated security group named `sg-mp`
-- An Elastic IP (EIP) attached in the displayed network view
-- A CentOS 7.6 64-bit image
+- VPC: `vpc-mp`
+- Subnet: `subnet-mp`
+- Subnet CIDR: `192.168.0.0/24`
+- Availability Zone shown: `Central`
+- Route table: `rtb-vpc-mp`
 
-The security-group inventory shows `sg-mp` with nine rules and zero associated instances at the time of that capture. The default security group is also listed. Since the individual rules are not visible, the exact permitted source ranges and ports cannot be confirmed from this screenshot.
+The web-server ECS was named `ecs-mp`. The earlier topology evidence associated the instance with security group `sg-mp`. The current curated set focuses on the subnet overview rather than retaining screenshots with unnecessary resource identifiers.
 
-### Network security design considerations
+### Network design considerations
 
-For a production-style multi-tier design, traffic should be deliberately restricted:
+For a multi-tier design, apply least-privilege network access:
 
-| Traffic | Recommended source | Destination | Recommended control |
-|---|---|---|---|
-| Web access | Internet/client networks | ELB listener | Allow only required listener ports, normally TCP 443; redirect HTTP to HTTPS if TCP 80 is enabled. |
-| Backend web traffic | ELB backend nodes | ECS web instances | Permit only the application listener port from the ELB/backend source, not from all sources. |
-| Administration | Approved administrator IP/VPN | ECS management port | Restrict SSH (TCP 22) to trusted management sources; avoid unrestricted public access. |
-| Database | Web/application security group | RDS MySQL endpoint | Permit TCP 3306 only from the application tier. Do not expose MySQL directly to the public internet. |
+| Flow | Recommended control |
+|---|---|
+| Client to ELB | Expose only required listener ports; use HTTPS for real deployments. |
+| ELB to ECS | Permit the application port only from the ELB/backend source. |
+| Administrator to ECS | Restrict SSH to trusted administrator IPs or a management network. |
+| ECS to RDS | Permit MySQL TCP 3306 only from the application tier. |
+| Internet to RDS | Do not expose the database listener publicly. |
 
-These are recommended controls. The screenshot set does not expose enough rule detail to confirm that this rule set was implemented.
+The retained evidence does not show the final security-group source ranges or prove that all these restrictions were applied.
 
-## 4. Web stack installation and Apache
+## 4. Web server and WordPress
 
-### 4.1 Packages visible in the installation output
+The ECS environment used CentOS 7.6. The training commands installed Apache and PHP-related components, including `httpd`, `php`, `php-fpm` and MySQL client packages. The retained browser evidence confirms that the Apache HTTP Server test page was reachable.
 
-The package-manager screenshot shows installation activity for:
+The PHP-FPM service was also shown as active (running) in the terminal capture reviewed during curation. That terminal screenshot contained a RemoteShell session token in its URL, so it was deliberately excluded from the public evidence set.
 
-- `httpd` — Apache HTTP Server
-- `mariadb` — MariaDB client/server package family
-- `php` — PHP runtime
-- `php-fpm` — PHP FastCGI Process Manager
+The WordPress admin dashboard screenshot confirms that the application was installed far enough to reach its administrative interface. It does not, by itself, prove the database endpoint used by WordPress or demonstrate database failover.
 
-The package output is evidence of installation activity; it does not by itself prove that every package was configured, enabled at boot or used by WordPress. The database service shown elsewhere in the screenshots is a managed Huawei RDS MySQL instance, which is distinct from installing a local MariaDB package on ECS.
+### Operational and security notes
 
-### 4.2 Apache configuration and service checks
+- The captured lab site used HTTP and a temporary public address. Treat this as lab-only access, not a production security pattern.
+- A prior terminal capture showed `chmod -R 777 /var/www/html`. This is overly permissive and should not be repeated in a production environment. Use appropriate ownership and least-privilege permissions.
+- Apache and PHP-FPM were started during the exercise, but the available service output showed them as disabled at boot. For a persistent deployment, validate configuration and enable required services at boot.
+- CentOS 7.6 and the older PHP/WordPress package versions in this exercise are legacy components. Use supported operating-system and runtime versions for new deployments.
 
-The configuration screenshot shows the directive:
-
-```apache
-ServerName localhost:80
-```
-
-This sets the server name used by Apache for this configuration context. It is not a virtual-host definition, TLS configuration or proof of a reverse-proxy/load-balancer setup.
-
-The service screenshot shows `httpd` in the **active (running)** state. The same status output reports the service as **disabled**, meaning it was not configured to start automatically at boot in that captured state.
-
-Useful operational checks for a Linux web server include:
+Useful validation commands:
 
 ```bash
-# Check Apache service state
 sudo systemctl status httpd
-
-# Validate Apache configuration syntax
+sudo systemctl status php-fpm
 sudo apachectl configtest
-
-# Inspect recent Apache service logs
 sudo journalctl -u httpd -n 50 --no-pager
-
-# Check whether Apache is enabled at boot
 sudo systemctl is-enabled httpd
 ```
 
-If the service is intended to persist after a reboot, enable it after validating the configuration:
+## 5. RDS for MySQL and application integration
 
-```bash
-sudo systemctl enable --now httpd
-```
+The DAS screenshot shows an RDS instance named `rds-mp` running MySQL 8.0.43. The visible database list in that capture did not show a dedicated WordPress database or WordPress application tables.
 
-The equivalent PHP-FPM service should be enabled only after confirming the correct service name and that the application requires it:
+A WordPress admin page being accessible is not sufficient proof that it is connected to this RDS instance. The following verification is still required before claiming full application/database integration:
 
-```bash
-sudo systemctl status php-fpm
-sudo systemctl enable --now php-fpm
-```
+1. Confirm the RDS instance status and private connectivity settings.
+2. Create or identify the dedicated WordPress database.
+3. Restrict TCP 3306 to the ECS application tier.
+4. Configure WordPress with the RDS endpoint and a dedicated database user.
+5. Verify successful application access after database configuration.
+6. Confirm the WordPress tables are present in DAS or an approved database client.
 
-The commands above are operational guidance; the screenshots do not show that the enable-at-boot commands were run.
+Do not publish database passwords, connection strings containing credentials, or screenshots that reveal them.
 
-### 4.3 File-permission observation
+## 6. Elastic Load Balance (ELB)
 
-The terminal evidence includes:
+The retained ELB screenshots show configuration exploration rather than a verified live load-balancing path:
 
-```bash
-chmod -R 777 /var/www/html
-```
+- ELB name shown in the purchase summary: `elb-mp`.
+- Network type: private IPv4 network.
+- Listener configuration shown: TCP on frontend port 80, with client IP transfer enabled.
+- Backend routing policy shown: `server_group-mp`, TCP backend protocol, weighted round robin.
+- Health check shown as enabled, using TCP on the default backend-server port with a 5-second interval.
+- The listener confirmation screen explicitly warned that the backend server group could not be used until a backend server was added.
 
-This grants read, write and execute permissions to all users across the web-root tree. It is overly permissive and should not be used as a production fix. Web-server content should be owned by an appropriate deployment/user account, with write access limited to the directories that genuinely require it.
+The configuration screen also showed access control as **All IP addresses**. That is broad exposure and should be narrowed where the service requirements allow.
 
-A safer permission model depends on the operating-system user, deployment process and WordPress write requirements. Validate ownership and access before applying recursive permission changes; do not blindly copy a generic ownership command into a live system.
+**Verification status:** The screenshots do not prove that ELB provisioning completed, that a backend ECS was registered, that the health check passed, or that client requests were successfully distributed. Do not describe ELB as operational until those checks are captured.
 
-### 4.4 Runtime lifecycle consideration
+## 7. Auto Scaling configuration and observations
 
-The ECS image shown is CentOS 7.6, and the package output indicates an older PHP package stream. These are legacy training-environment components and should not be presented as a current production baseline. For a new deployment, select a currently supported operating system and PHP release, verify WordPress compatibility, and apply security updates.
+The retained Auto Scaling evidence provides stronger detail than the earlier policy screenshot.
 
-## 5. WordPress and database tier
+### 7.1 Group capacity
 
-### 5.1 WordPress evidence
+The group creation configuration shows:
 
-The browser screenshots show:
+| Setting | Value |
+|---|---:|
+| Auto Scaling group | `as-group-mp` |
+| Minimum instances | 1 |
+| Expected instances | 2 |
+| Maximum instances | 3 |
 
-- A WordPress database-configuration page requesting database connection details.
-- A WordPress admin dashboard reachable at a path under `/wordpress/wp-admin/`.
+The Instances tab later showed **two instances** with lifecycle state enabled and health status **Healthy**. The instance-added field showed **Automatically** for both entries.
 
-This demonstrates browser access to WordPress pages. The setup page is not proof of a successful database connection. The admin dashboard alone does not identify which database endpoint WordPress is using.
+This confirms the group configuration and the presence of two healthy group instances at the time of capture. It does not identify which event caused those instances to be added.
 
-### 5.2 RDS evidence
+### 7.2 Alarm-based policies
 
-The DAS screenshot shows an RDS instance named `rds-mp` using MySQL 8.0.43. The visible database list does not establish that a dedicated WordPress database and application tables were created.
+The policy overview shows two enabled alarm policies:
 
-For a complete application/database verification, the following should be captured without exposing passwords or connection secrets:
+| Policy | Trigger condition | Scaling action | Cooldown |
+|---|---|---|---:|
+| `as-policy-mp` | CPU Usage Raw Data ≥ 60% for 3 consecutive periods | Add 1 instance | 300 seconds |
+| `as-policy-mp2` | CPU Usage Avg. ≤ 20% for 3 consecutive periods; monitoring interval 5 minutes | Reduce 1 instance | 300 seconds |
 
-1. RDS instance status and connection/network settings.
-2. A dedicated application database created for WordPress.
-3. A security-group rule allowing MySQL TCP 3306 only from the web/application tier.
-4. WordPress configured with the RDS endpoint and the dedicated database credentials.
-5. A successful WordPress dashboard load after setup.
-6. The WordPress tables visible in DAS or an approved database client.
+The scale-out threshold is shown as **60%**, not 600%. The policy names, trigger conditions and scaling adjustments are visible in the policy overview.
 
-A database connection should be tested from the application host rather than inferred from the fact that the database console and WordPress page both exist.
+### 7.3 What remains to be tested
 
-Example connectivity check (replace the endpoint with the private RDS endpoint; do not put passwords directly into shell history):
+The screenshots show the policy configuration and healthy group members, but do not include a complete test record showing:
 
-```bash
-# Check TCP reachability to the private MySQL endpoint
-nc -vz <private-rds-endpoint> 3306
-```
+- CPU metric behavior during a controlled workload.
+- Alarm transition into the triggered state.
+- A scaling activity record linked to the alarm.
+- Before/after instance counts attributable to that policy execution.
+- ELB registering new instances as healthy backends.
+- Application availability during scale-out or scale-in.
 
-TCP reachability only confirms that the network path and port are reachable. It does not authenticate to MySQL or prove that WordPress can query the application database.
+A configured policy and two healthy instances are not, by themselves, proof of a successful automatic scaling event.
 
-## 6. Auto Scaling policy analysis
+## 8. Evidence index
 
-The Auto Scaling policy screenshot shows the following values:
+All retained evidence is stored in [Screenshots/](Screenshots/).
 
-| Setting | Value visible in console |
-|---|---|
-| Policy type | Alarm |
-| Monitoring resource | AS Groups (specific resource) |
-| Trigger condition | CPU Usage Raw Data ≥ 600% |
-| Evaluation | 3 consecutive periods |
-| Scaling action | Add 5 instances |
-| Cooldown | 300 seconds |
-| Alarm behavior | Console text indicates the alarm is triggered only once while the condition persists |
-
-### 6.1 Interpreting the configuration
-
-An alarm-based scaling policy links a monitoring condition to a capacity action. When the configured alarm condition is met, the policy requests the configured scaling adjustment. The cooldown period helps prevent repeated scaling actions from being initiated too quickly while the group is responding.
-
-The visible threshold of **600%** is unusual for a conventional CPU utilization metric expressed as a percentage. It may reflect a different raw metric, aggregation, unit convention or a configuration error. The metric definition and alarm details are not included in the screenshot, so this value must be checked against the Huawei Cloud metric's actual unit and the lab instructions before treating it as a meaningful CPU threshold.
-
-The policy screenshot does not show the Auto Scaling group's minimum, desired or maximum instance count. It also does not show a triggered alarm, scaling activity, instance health or successful traffic handling after scale-out.
-
-### 6.2 What a proper scale-out test should verify
-
-A repeatable validation should record:
-
-- Auto Scaling group minimum, desired and maximum capacity.
-- The exact metric name, statistic, unit, threshold and evaluation period.
-- The alarm state before and after the test.
-- The scaling activity record and requested capacity change.
-- The ECS instance count before and after the event.
-- Health-check status of newly added instances.
-- Whether ELB registers the new instances as healthy backends.
-- Whether the application remains reachable while capacity changes.
-
-A configured policy is not equivalent to a successful scaling test. No actual scale-out result is claimed in this README.
-
-## 7. Security and reliability considerations
-
-| Area | Risk or concern | Recommended improvement |
+| File | Evidence captured | Important limitation |
 |---|---|---|
-| Public exposure | The screenshots show an EIP and WordPress accessed over HTTP. | Put public traffic through ELB, use HTTPS, and avoid direct public exposure of backend instances where possible. |
-| Security groups | The inventory does not show individual rules. | Review ingress and egress rules; use least privilege and restrict database access to the application tier. |
-| Database isolation | RDS connectivity and network placement are not proven. | Use private connectivity and permit TCP 3306 only from the web/application security group. |
-| Linux permissions | A recursive `chmod 777` command is visible. | Replace world-writable permissions with controlled ownership and least-privilege access. |
-| Service persistence | Apache was running but shown as disabled. | Enable required services at boot and validate after a reboot. |
-| Legacy software | CentOS 7.6 and older PHP packages appear in the lab evidence. | Use supported OS/runtime versions for new deployments and patch regularly. |
-| Application transport | Browser screenshots show HTTP. | Configure TLS at ELB or the web tier and enforce HTTPS. |
-| Scaling reliability | Policy is visible, but capacity limits and scale-out activity are not. | Validate metric semantics, group limits, alarm behavior, backend health and scaling activity. |
-| Evidence hygiene | Some original captures include public addressing and RemoteShell session information. | Redact public IPs, session tokens, account identifiers and other operational details before publishing. |
-
-The table describes security and reliability improvements, not controls verified as implemented.
-
-## 8. Screenshot evidence
-
-| Screenshot | What it supports | Evidence limitation |
-|---|---|---|
-| [01 — Security-group inventory](Screenshots/01-security-group-inventory.jpg) | Security-group names, rule counts and associated-instance counts | Individual ingress/egress rules are not shown. |
-| [02 — ECS network topology](Screenshots/02-ecs-network-topology.jpg) | ECS `ecs-mp`, private IP `192.168.0.155`, security-group association and EIP presence | Does not show the full VPC/subnet/route configuration. |
-| [03 — Web-stack package installation](Screenshots/03-web-stack-package-install.png) | Package installation output for Apache, MariaDB, PHP and PHP-FPM | Does not prove all services were configured or enabled. |
-| [04 — Apache configuration](Screenshots/04-apache-configuration.png) | Apache configuration editor showing `ServerName localhost:80` | Does not show the complete virtual-host or TLS configuration. |
-| [05 — Apache service running](Screenshots/05-apache-service-running.png) | `httpd` active (running) status | Status also shows the service disabled at boot; `chmod -R 777` is visible. |
-| [06 — DAS database list](Screenshots/06-das-database-list.png) | RDS instance `rds-mp`, MySQL 8.0.43, and the visible database list | Does not prove a WordPress database or application tables exist. |
-| [07 — WordPress database setup](Screenshots/07-wordpress-database-setup-page.png) | WordPress setup wizard requesting database connection details | Does not prove a successful database connection. |
-| [08 — WordPress admin dashboard](Screenshots/08-wordpress-admin-dashboard.png) | WordPress admin dashboard was accessible | Does not prove the database endpoint or deployment topology. |
-| [09 — Auto Scaling policy](Screenshots/09-auto-scaling-policy.png) | Alarm policy threshold, add-five-instances action and 300-second cooldown | Does not show group capacity limits or an executed scale-out. |
+| [01 — VPC and subnet overview](Screenshots/01-vpc-subnet-overview.png) | Subnet `subnet-mp`, CIDR `192.168.0.0/24`, AZ and route-table association | Does not show all route entries or final security-group rules. |
+| [02 — Apache HTTP validation](Screenshots/02-apache-http-validation.png) | Apache test page reachable in a browser | Lab-only HTTP access; public IP is visible. |
+| [03 — RDS instance in DAS](Screenshots/03-rds-instance-das-overview.png) | RDS instance `rds-mp` and MySQL 8.0.43 visible in DAS | Does not show WordPress database tables. |
+| [04 — WordPress admin dashboard](Screenshots/04-wordpress-admin-dashboard.png) | WordPress admin dashboard accessible | Does not independently verify the database endpoint or ELB path. |
+| [05 — ELB provisioning configuration](Screenshots/05-elb-provisioning-configuration.png) | ELB purchase summary for `elb-mp`, private IPv4 network and VPC/subnet selection | Configuration review screen; not proof that provisioning completed. |
+| [06 — ELB listener and health-check draft](Screenshots/06-elb-listener-backend-health-check-draft.png) | TCP:80 listener, TCP backend routing, weighted round robin and health-check settings | Screen warns that no backend server has been added. |
+| [07 — Auto Scaling group capacity](Screenshots/07-auto-scaling-group-capacity.png) | Group `as-group-mp` with min 1, expected 2 and max 3 | Creation/configuration view, not a scaling event log. |
+| [08 — Auto Scaling policy rules](Screenshots/08-auto-scaling-policy-rules.png) | Enabled CPU scale-out and scale-in alarm policies | Does not show alarm execution history. |
+| [09 — Auto Scaling instance health](Screenshots/09-auto-scaling-instance-health.png) | Two automatically added group instances reporting Healthy | Does not establish that a specific alarm caused the additions. |
 
 ## 9. Verification summary
 
-| Capability | Status based on committed evidence |
+| Capability | Status |
 |---|---|
-| ECS web-server environment | **Partially evidenced** — instance and network details are visible. |
-| Apache installation/startup | **Evidenced** — package output and active service status are visible. |
-| Apache browser response | **Evidenced** — default test page is visible. |
-| PHP application execution | **Not independently verified** — packages are shown, but no PHP test output is captured. |
-| WordPress browser access | **Evidenced** — setup page and admin dashboard are visible. |
-| WordPress-to-RDS integration | **Not verified** — no successful connection or application table evidence. |
-| ELB traffic distribution | **Not verified** — no listener/backend/health-check evidence. |
-| Auto Scaling policy configuration | **Evidenced** — policy row is visible. |
-| Automatic scale-out and healthy backend registration | **Not verified** — no scaling activity or before/after capacity evidence. |
+| VPC/subnet context | **Evidenced** |
+| ECS-based web host | **Used in the exercise** |
+| Apache HTTP response | **Evidenced** |
+| PHP-FPM service state | **Observed during review; raw terminal capture excluded for session-token exposure** |
+| WordPress admin access | **Evidenced** |
+| RDS instance visibility in DAS | **Evidenced** |
+| WordPress-to-RDS connectivity and schema | **Not independently verified** |
+| ELB purchase/listener/backend configuration | **Partially evidenced; backend addition and operational state not verified** |
+| Auto Scaling group capacity | **Evidenced** |
+| Two healthy Auto Scaling instances | **Evidenced** |
+| Alarm-triggered scale-out/scale-in event | **Not verified** |
 
-## 10. Key technical takeaways
+## 10. Key takeaways
 
-- An ECS instance, its private network interface and a security-group association form the compute/network foundation of a cloud-hosted web tier.
-- Apache service state and browser reachability are separate checks: a running service should still be validated from a client path.
-- Installing PHP packages does not by itself prove that a PHP application is executing correctly.
-- A WordPress page being reachable does not prove which database it uses; application-to-database connectivity must be tested directly.
-- Security groups should express the intended tier-to-tier communication paths, especially for database access.
-- Auto Scaling policy configuration, alarm triggering, instance provisioning, backend health and application availability are distinct stages that should each be validated.
-- Operational hardening matters: service persistence, least-privilege file permissions, supported software versions, HTTPS and sanitized evidence all affect deployment quality.
-
-## 11. Recommended next evidence to add
-
-To strengthen this project as a cloud engineering portfolio entry, prioritize the following:
-
-1. **Network controls:** sanitized security-group rule details showing web, administration and database traffic restrictions.
-2. **ELB path:** listener, backend server group, health-check configuration and a successful application request through the ELB endpoint.
-3. **Database integration:** RDS private endpoint/network settings, WordPress database and tables, and successful application access without exposing credentials.
-4. **Auto Scaling validation:** group min/desired/max capacity, metric/alarm details, scaling activity and healthy instance registration in ELB.
-5. **Operational hardening:** Apache/PHP-FPM boot persistence, corrected web-root permissions, HTTPS and supported OS/runtime versions.
-
-Do not add screenshots or describe any of these as completed until the corresponding configuration or test has actually been performed.
+- Separate the web and database tiers and restrict database access to the application tier.
+- Validate service state, configuration syntax, boot persistence and client reachability as separate operational checks.
+- Treat application access and database integration as separate claims that require separate evidence.
+- ELB requires registered, healthy backend servers before it can provide a working distribution path.
+- Auto Scaling validation should include the metric, alarm transition, scaling activity, instance health and application availability—not only the policy definition.
+- Sanitize screenshots before publishing: remove session tokens, credentials, personal email addresses and unnecessary account identifiers.
 
 ---
 
-**Evidence handling:** The current screenshot set includes captures with public addressing, RemoteShell session information and/or console identity details. Replace these with sanitized copies before treating the repository as public portfolio evidence. If any exposed RemoteShell session token could still be valid, terminate that session.
+**Scope:** This is a documented training exercise. The evidence is intentionally conservative: configuration drafts and unverified integrations are not described as completed production capabilities.
