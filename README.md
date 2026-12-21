@@ -32,6 +32,7 @@ The repository documents practical work completed through guided training and lo
 | 05 | RDS for MySQL management and connectivity | RDS for MySQL, automated backups, database ports, DAS, private and public connectivity | [Open lab](huawei-cloud/05-rds-mysql-management-connectivity/) |
 | 06 | O&M monitoring and log management | Cloud Eye, LTS, ICAgent, SMN, resource monitoring, host-log ingestion, alarm notifications | [Open project](huawei-cloud/06-om-monitoring-and-log-management/) |
 | 07 | Highly reliable database solution | RDS primary/standby, DRS full and incremental synchronization, read replicas, DCS caching | [Open lab](huawei-cloud/07-highly-reliable-database-solution/) |
+| 08 | Cloud computing and storage: Discuz! deployment | ECS custom images, IMS, OBS, VPC, security groups, Discuz!, SFS Turbo, NFS | [Open project](huawei-cloud/08-cloud-computing-and-storage/) |
 
 ## Container and DevOps labs
 
@@ -72,7 +73,10 @@ cloud-labs/
 │   ├── 04-storage-services/
 │   ├── 05-rds-mysql-management-connectivity/
 │   ├── 06-om-monitoring-and-log-management/
-│   └── 07-highly-reliable-database-solution/
+│   ├── 07-highly-reliable-database-solution/
+│   └── 08-cloud-computing-and-storage/
+│       ├── README.md
+│       └── screenshots/
 └── containers/
     └── 01-docker-microservices-api-gateway/
         ├── README.md
